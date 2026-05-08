@@ -1,0 +1,8 @@
+name: Scaffold
+description: 负责生成项目骨架文件
+tools: [write_file, read_file, file_exists]
+
+providers:
+  mimo_off_peak: { provider_id: mimo_std, model: mimo-v2-omni }
+  glm_promo:     { provider_id: glm, model: glm-5.1 }
+  glm_peak:      { provider_id: glm, model: glm-4.7 }

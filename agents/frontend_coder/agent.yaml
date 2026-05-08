@@ -1,0 +1,8 @@
+name: FrontendCoder
+description: 负责 Vue 3 前端开发
+tools: [write_file, read_file, list_directory, file_exists, run_command]
+
+providers:
+  mimo_off_peak: { provider_id: mimo_max, model: mimo-v2.5 }
+  glm_promo:     { provider_id: glm, model: glm-5.1 }
+  glm_peak:      { provider_id: glm, model: glm-4.7 }

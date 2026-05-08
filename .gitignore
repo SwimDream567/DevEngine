@@ -1,0 +1,51 @@
+# ===== 密钥与敏感文件 =====
+.env
+*.key
+*.pem
+*.p12
+credentials.json
+
+# ===== IDE =====
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# ===== Python =====
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+
+# ===== Node.js =====
+node_modules/
+web/node_modules/
+web/dist/
+web/pnpm-lock.yaml
+web/package-lock.json
+
+# ===== 日志与临时文件 =====
+*.log
+devengine.log
+tmp/
+*.tmp
+*.bak
+
+# ===== 运行时状态文件 =====
+agent_status.json
+tasks.json
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== 构建产物 =====
+*.class
+target/
+out/

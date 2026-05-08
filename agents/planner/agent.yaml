@@ -1,0 +1,8 @@
+name: Planner
+description: 负责需求分析和 API 契约设计
+tools: []
+
+providers:
+  mimo_off_peak: { provider_id: mimo_max, model: mimo-v2.5-pro }
+  glm_promo:     { provider_id: glm, model: glm-5.1 }
+  glm_peak:      { provider_id: mimo_max, model: mimo-v2.5-pro }
