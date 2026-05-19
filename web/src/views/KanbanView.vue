@@ -57,8 +57,20 @@
               <el-button v-if="task.status === 'pending'" text type="danger" size="small" @click.stop="doCancel(task)">
                 取消
               </el-button>
+              <el-button v-if="task.status === 'processing'" text type="warning" size="small" @click.stop="doRetry(task)">
+                重启
+              </el-button>
+              <el-button v-if="task.status === 'processing'" text type="danger" size="small" @click.stop="doCancel(task)">
+                取消
+              </el-button>
               <el-button v-if="task.status === 'failed'" text type="warning" size="small" @click.stop="doRetry(task)">
                 重试
+              </el-button>
+              <el-button v-if="task.status === 'cancelled'" text type="warning" size="small" @click.stop="doRetry(task)">
+                重试
+              </el-button>
+              <el-button v-if="task.status !== 'done'" text type="danger" size="small" @click.stop="doDelete(task)">
+                删除
               </el-button>
             </div>
           </div>
@@ -99,11 +111,12 @@
         <el-table-column label="提交时间" width="160">
           <template #default="{ row }">{{ formatTime(row.created_at) }}</template>
         </el-table-column>
-        <el-table-column label="操作" width="120" fixed="right">
+        <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click.stop="$router.push(`/tasks/${row.id}`)">详情</el-button>
-            <el-button v-if="row.status === 'failed'" link type="warning" size="small" @click.stop="doRetry(row)">重试</el-button>
-            <el-button v-if="row.status === 'pending'" link type="danger" size="small" @click.stop="doCancel(row)">取消</el-button>
+            <el-button v-if="row.status === 'failed' || row.status === 'cancelled' || row.status === 'processing'" link type="warning" size="small" @click.stop="doRetry(row)">{{ row.status === 'processing' ? '重启' : '重试' }}</el-button>
+            <el-button v-if="row.status === 'pending' || row.status === 'processing'" link type="danger" size="small" @click.stop="doCancel(row)">取消</el-button>
+            <el-button v-if="row.status !== 'done'" link type="danger" size="small" @click.stop="doDelete(row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -113,8 +126,9 @@
 
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
-import { fetchTasks, cancelTask, retryTask } from '../api'
+import { fetchTasks, cancelTask, retryTask, deleteTask } from '../api'
 import type { Task, TaskStatus, TaskResultSummary } from '../types'
 import { STATUS_CONFIG } from '../types'
 import { wsTasks } from '../stores/wsStore'
@@ -131,7 +145,7 @@ const viewMode = ref<'kanban' | 'list'>('kanban')
 
 // WebSocket 推送时自动更新（无感刷新）
 watch(wsTasks, (newTasks) => {
-  if (newTasks.length > 0) allTasks.value = newTasks
+  allTasks.value = newTasks
 }, { immediate: true })
 
 const columns = computed(() => {
@@ -140,6 +154,7 @@ const columns = computed(() => {
     { status: 'processing', label: '执行中', color: '#E6A23C', tasks: [] },
     { status: 'done', label: '已完成', color: '#67C23A', tasks: [] },
     { status: 'failed', label: '失败', color: '#F56C6C', tasks: [] },
+    { status: 'cancelled', label: '已取消', color: '#C0C4CC', tasks: [] },
   ]
   for (const t of allTasks.value) {
     const col = cols.find(c => c.status === t.status)
@@ -160,8 +175,8 @@ function formatElapsed(s: number) {
 function priorityColor(p: number) { return p >= 10 ? 'var(--danger)' : p >= 5 ? 'var(--warning)' : 'var(--text-muted)' }
 
 function progressPct(r: TaskResultSummary) {
-  const done = [r.plan, r.code_fe, r.code_be, r.commit].filter(Boolean).length
-  return Math.round((done / 4) * 100)
+  const done = [r.plan, r.scaffold ?? r.code_fe, r.code_fe && r.code_be, r.verify ?? r.commit, r.fix ?? r.commit, r.commit].filter(Boolean).length
+  return Math.round((done / 6) * 100)
 }
 function progressColor(r: TaskResultSummary) {
   const pct = progressPct(r)
@@ -177,14 +192,42 @@ async function loadTasks() {
 
 async function doCancel(task: Task) {
   try {
+    await ElMessageBox.confirm('确定取消此任务？', '确认', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
     await cancelTask(task.id)
     await loadTasks()
-  } catch { /* ignore */ }
+  } catch (e: any) {
+    if (e === 'cancel' || e?.message === 'cancel') return
+    ElMessage.error('取消失败')
+  }
 }
 
 async function doRetry(task: Task) {
   try {
+    await ElMessageBox.confirm('确定重试此任务？', '确认', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
     await retryTask(task.id)
+    await loadTasks()
+  } catch (e: any) {
+    if (e === 'cancel' || e?.message === 'cancel') return
+    ElMessage.error('重试失败')
+  }
+}
+
+async function doDelete(task: Task) {
+  try {
+    await ElMessageBox.confirm(`确定删除任务「${task.name}」？此操作不可恢复。`, '删除确认', {
+      confirmButtonText: '删除',
+      cancelButtonText: '取消',
+      type: 'warning',
+    })
+    await deleteTask(task.id)
     await loadTasks()
   } catch { /* ignore */ }
 }
@@ -199,6 +242,11 @@ onMounted(loadTasks)
   justify-content: space-between;
   align-items: center;
   margin-bottom: 16px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  padding: 8px 12px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
 }
 
 /* 看板模式 */
@@ -210,29 +258,35 @@ onMounted(loadTasks)
 .kanban-column {
   flex: 1;
   min-width: 0;
-  background: var(--bg-card);
-  border-radius: 10px;
-  box-shadow: var(--shadow-sm);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.06));
+  border-radius: 14px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   display: flex;
   flex-direction: column;
-  border: 1px solid var(--border-light);
+  border: 1px solid rgba(255, 255, 255, 0.06);
   border-top: 3px solid transparent;
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .column-header {
   padding: 12px 16px;
   display: flex;
   align-items: center;
   gap: 8px;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
 }
-.column-dot { width: 8px; height: 8px; border-radius: 50%; }
+.column-dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  box-shadow: 0 0 6px currentColor;
+}
 .column-title { font-size: 14px; font-weight: 600; color: var(--text-primary); flex: 1; }
 .column-count {
   font-size: 12px;
-  background: var(--bg-muted);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.04));
   color: var(--text-secondary);
-  padding: 1px 8px;
+  padding: 2px 10px;
   border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  font-weight: 600;
 }
 .column-body { flex: 1; padding: 8px; overflow-y: auto; }
 .column-empty {
@@ -242,18 +296,24 @@ onMounted(loadTasks)
   font-size: 13px;
 }
 
-/* 任务卡片 */
+/* 任务卡片 — Liquid Glass */
 .task-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border-light);
-  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 14px;
   padding: 12px;
   margin-bottom: 8px;
   cursor: pointer;
-  transition: all 0.2s;
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
   animation: card-in 0.3s ease-out both;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.05), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
-.task-card:hover { box-shadow: var(--shadow-md); border-color: var(--text-muted); transform: translateY(-1px); }
+.task-card:hover {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border-color: rgba(255, 255, 255, 0.8);
+  transform: translateY(-2px);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.1));
+}
 
 /* transition-group 列表动画 */
 .card-list-enter-active { transition: all 0.3s ease; }
@@ -262,26 +322,41 @@ onMounted(loadTasks)
 .card-list-leave-to { opacity: 0; transform: translateX(20px); }
 .card-list-move { transition: transform 0.3s ease; }
 
-/* 执行中卡片呼吸 */
+/* 执行中卡片呼吸 — Liquid Glass 发光 */
 .task-card.processing {
-  border-color: rgba(230,162,60,0.5);
+  border-color: rgba(230,162,60,0.4);
   animation: card-breathe 2.5s ease-in-out infinite;
 }
 @keyframes card-breathe {
-  0%, 100% { border-color: rgba(230,162,60,0.2); box-shadow: 0 0 0 0 rgba(230,162,60,0.0); }
-  50% { border-color: rgba(230,162,60,0.9); box-shadow: 0 0 20px 4px rgba(230,162,60,0.18); }
+  0%, 100% {
+    border-color: rgba(230,162,60,0.15);
+    box-shadow: 0 0 0 0 rgba(230,162,60,0.0), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
+  50% {
+    border-color: rgba(230,162,60,0.6);
+    box-shadow: 0 0 24px 4px rgba(230,162,60,0.12), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  }
 }
 .card-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
 .card-priority {
   font-size: 11px;
-  padding: 1px 6px;
-  border-radius: 4px;
+  padding: 2px 8px;
+  border-radius: 6px;
   font-weight: 600;
-  background: var(--bg-muted);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.04));
   color: var(--text-muted);
+  border: 1px solid rgba(255, 255, 255, 0.35);
 }
-.card-priority.priority-10 { background: rgba(245,108,108,0.15); color: var(--danger); }
-.card-priority.priority-5 { background: rgba(230,162,60,0.15); color: var(--warning); }
+.card-priority.priority-10 {
+  background: linear-gradient(135deg, rgba(245,108,108,0.2), rgba(245,108,108,0.08));
+  color: var(--danger);
+  border-color: rgba(245,108,108,0.2);
+}
+.card-priority.priority-5 {
+  background: linear-gradient(135deg, rgba(230,162,60,0.2), rgba(230,162,60,0.08));
+  color: var(--warning);
+  border-color: rgba(230,162,60,0.2);
+}
 .card-time { font-size: 11px; color: var(--text-placeholder); }
 .card-title { font-size: 14px; font-weight: 500; color: var(--text-primary); margin-bottom: 4px; }
 .card-desc { font-size: 12px; color: var(--text-muted); line-height: 1.4; }
@@ -296,7 +371,13 @@ onMounted(loadTasks)
 .card-progress { flex: 1; }
 .card-actions { margin-top: 8px; display: flex; gap: 4px; }
 
-/* 列表模式 */
-.list-view { background: var(--bg-card); border-radius: 10px; padding: 16px; box-shadow: var(--shadow-sm); border: 1px solid var(--border-light); }
+/* 列表模式 — Liquid Glass */
+.list-view {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 20px;
+  padding: 16px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 .list-priority { font-weight: 600; }
 </style>

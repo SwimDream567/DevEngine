@@ -1,4 +1,5 @@
-# DevEngine V1 依赖
+# DevEngine V9 依赖
 autogen-agentchat>=0.4
 autogen-ext[openai]>=0.4
 python-dotenv>=1.0.0
+mcp>=1.0.0

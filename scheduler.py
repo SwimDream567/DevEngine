@@ -22,9 +22,9 @@ class TaskScheduler:
         self._running_count = 0
 
     async def submit(self, task_id: str, requirement: str, project_dir: str,
-                     priority: int = 0) -> str:
+                     priority: int = 0, task_name: str = "") -> str:
         """提交任务到调度器（异步启动，不阻塞）"""
-        runner = TaskRunner(task_id, requirement, project_dir, priority)
+        runner = TaskRunner(task_id, requirement, project_dir, priority, task_name)
         self.runners[task_id] = runner
 
         # 异步启动（不阻塞调用方）

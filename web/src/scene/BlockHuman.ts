@@ -34,7 +34,7 @@ export interface BlockHumanParts {
   rightForearmGroup: THREE.Group
 }
 
-function rbox(w: number, h: number, d: number, r = 0.02, seg = 3): RoundedBoxGeometry {
+function rbox(w: number, h: number, d: number, r = 0.02, seg = 2): RoundedBoxGeometry {
   return new RoundedBoxGeometry(w, h, d, seg, r)
 }
 
@@ -103,7 +103,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
 
   // 耳机
   const epMat = new THREE.MeshStandardMaterial({ color: '#333333', roughness: 0.6, metalness: 0.15 })
-  const bandGeo = new THREE.TorusGeometry(0.11, 0.014, 8, 32, Math.PI)
+  const bandGeo = new THREE.TorusGeometry(0.11, 0.014, 6, 16, Math.PI)
   const bandMesh = new THREE.Mesh(bandGeo, epMat)
   bandMesh.scale.set(1, 0.5, 1)
   bandMesh.position.set(0, 0.23, 0.00)
@@ -111,7 +111,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   headAdd(rbox(0.014, 0.11, 0.014, 0.005), epMat, -0.12, 0.175, 0.00)
   headAdd(rbox(0.014, 0.11, 0.014, 0.005), epMat, 0.12, 0.175, 0.00)
   // 耳罩（椭圆形）
-  const earCupGeo = new THREE.SphereGeometry(0.035, 12, 8)
+  const earCupGeo = new THREE.SphereGeometry(0.035, 8, 6)
   const leftEarCup = new THREE.Mesh(earCupGeo, epMat)
   leftEarCup.scale.set(0.5, 1, 1)
   leftEarCup.position.set(-0.12, 0.12, 0.00)
@@ -149,7 +149,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   leftArmGroup.rotation.set(-1.2, 0, -0.2)
 
   // 肩关节球
-  const lShoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), jointMat)
+  const lShoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.034, 6, 4), jointMat)
   leftArmGroup.add(lShoulderBall)
 
   // 上臂方块 — 沿 Y 轴向下，中心在 -len/2
@@ -164,7 +164,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   leftForearmGroup.rotation.set(-0.4, 0, 0.2)
 
   // 肘关节球
-  const lElbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), jointMat)
+  const lElbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 4), jointMat)
   leftForearmGroup.add(lElbowBall)
 
   // 前臂方块 — 沿 Y 轴向下
@@ -185,7 +185,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   rightArmGroup.position.set(0.10, 0.23, 0.02)
   rightArmGroup.rotation.set(-1.2, 0, 0.2)
 
-  const rShoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.034, 8, 6), jointMat)
+  const rShoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.034, 6, 4), jointMat)
   rightArmGroup.add(rShoulderBall)
 
   const rUpperArm = new THREE.Mesh(rbox(upperArmW, upperArmLen, upperArmW, 0.016), shirt)
@@ -196,7 +196,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   rightForearmGroup.position.set(0, -upperArmLen, 0)
   rightForearmGroup.rotation.set(-0.4, 0, -0.2)
 
-  const rElbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.028, 8, 6), jointMat)
+  const rElbowBall = new THREE.Mesh(new THREE.SphereGeometry(0.028, 6, 4), jointMat)
   rightForearmGroup.add(rElbowBall)
 
   const rForearm = new THREE.Mesh(rbox(foreArmW, foreArmLen, foreArmW, 0.014), shirt)
@@ -236,7 +236,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   leftLegGroup.rotation.x = -Math.PI / 2
 
   // 髋关节球
-  const lHipBall = new THREE.Mesh(new THREE.SphereGeometry(0.050, 8, 6), pants)
+  const lHipBall = new THREE.Mesh(new THREE.SphereGeometry(0.050, 6, 4), pants)
   lHipBall.position.set(0, 0, 0)
   leftLegGroup.add(lHipBall)
 
@@ -252,7 +252,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   leftKneeGroup.rotation.x = Math.PI / 2
 
   // 膝关节球
-  const lKneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), pants)
+  const lKneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), pants)
   lKneeBall.position.set(0, 0, 0)
   leftKneeGroup.add(lKneeBall)
 
@@ -274,7 +274,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   rightLegGroup.position.set(0.045, 0.00, 0.02)
   rightLegGroup.rotation.x = -Math.PI / 2
 
-  const rHipBall = new THREE.Mesh(new THREE.SphereGeometry(0.050, 8, 6), pants)
+  const rHipBall = new THREE.Mesh(new THREE.SphereGeometry(0.050, 6, 4), pants)
   rHipBall.position.set(0, 0, 0)
   rightLegGroup.add(rHipBall)
 
@@ -286,7 +286,7 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   rightKneeGroup.position.set(0, -thighLen, 0)
   rightKneeGroup.rotation.x = Math.PI / 2
 
-  const rKneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.035, 8, 6), pants)
+  const rKneeBall = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 4), pants)
   rKneeBall.position.set(0, 0, 0)
   rightKneeGroup.add(rKneeBall)
 
@@ -301,9 +301,18 @@ export function createBlockHuman(opts: HumanOptions): BlockHumanParts {
   rightLegGroup.add(rightKneeGroup)
   g.add(rightLegGroup)
 
-  // Shadows
+  // Shadows — only on large meshes, skip tiny decorative ones (eyes, blush, mouth, joints)
   g.traverse((c) => {
-    if (c instanceof THREE.Mesh) { c.castShadow = true; c.receiveShadow = true }
+    if (c instanceof THREE.Mesh) {
+      c.receiveShadow = true
+      const geo = c.geometry
+      const bbox = geo.boundingBox || (geo.computeBoundingBox(), geo.boundingBox)
+      if (bbox) {
+        const size = new THREE.Vector3()
+        bbox.getSize(size)
+        c.castShadow = size.x > 0.04 && size.y > 0.04 && size.z > 0.04
+      }
+    }
   })
 
   return {

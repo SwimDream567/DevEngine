@@ -8,8 +8,8 @@
         </div>
       </div>
 
-      <el-form :model="form" label-position="top" class="submit-form">
-        <el-form-item label="需求名称" required>
+      <el-form ref="formRef" :model="form" :rules="formRules" label-position="top" class="submit-form">
+        <el-form-item label="需求名称" prop="name" required>
           <el-input
             v-model="form.name"
             placeholder="简要描述需求，如：用户管理CRUD模块"
@@ -18,7 +18,7 @@
           />
         </el-form-item>
 
-        <el-form-item label="详细描述" required>
+        <el-form-item label="详细描述" prop="description" required>
           <el-input
             v-model="form.description"
             type="textarea"
@@ -118,6 +118,7 @@
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
+import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { createTask, fetchTasks, fetchDirs } from '../api'
 import type { Task } from '../types'
 import { STATUS_CONFIG } from '../types'
@@ -127,6 +128,18 @@ const router = useRouter()
 const route = useRoute()
 const submitting = ref(false)
 const recentTasks = ref<Task[]>([])
+const formRef = ref<FormInstance>()
+
+const formRules: FormRules = {
+  name: [
+    { required: true, message: '请输入需求名称', trigger: 'blur' },
+    { min: 2, max: 50, message: '名称长度需在 2-50 个字符之间', trigger: 'blur' },
+  ],
+  description: [
+    { required: true, message: '请输入详细描述', trigger: 'blur' },
+    { min: 10, max: 2000, message: '描述长度需在 10-2000 个字符之间', trigger: 'blur' },
+  ],
+}
 
 // 目录选择器
 const showDirPicker = ref(false)
@@ -183,9 +196,10 @@ function statusLabel(s: string) { return STATUS_CONFIG[s as keyof typeof STATUS_
 function formatTime(t: string | null) { return t ? dayjs(t).format('HH:mm') : '--' }
 
 async function submitTask() {
-  if (!form.name.trim() || !form.description.trim()) {
-    return
-  }
+  if (!formRef.value) return
+  const valid = await formRef.value.validate().catch(() => false)
+  if (!valid) return
+
   submitting.value = true
   try {
     const task = await createTask({
@@ -198,7 +212,7 @@ async function submitTask() {
     router.push(`/tasks/${task.id}`)
   } catch (e: any) {
     // 显示错误
-    alert('提交失败: ' + (e.response?.data?.detail || e.message))
+    ElMessage.error('提交失败: ' + (e.response?.data?.detail || e.message))
   } finally {
     submitting.value = false
   }
@@ -215,7 +229,7 @@ async function loadRecent() {
   try {
     const tasks = await fetchTasks()
     recentTasks.value = tasks.slice(0, 5)
-  } catch { /* ignore */ }
+  } catch (e) { console.warn('加载最近任务失败', e) }
 }
 
 onMounted(() => {
@@ -231,11 +245,15 @@ onMounted(() => {
 .submit-view { max-width: 800px; margin: 0 auto; }
 
 .submit-card {
-  background: var(--bg-card);
-  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border-radius: 20px;
   padding: 28px 32px;
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--border-light);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.submit-card:hover {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 .submit-header { margin-bottom: 24px; }
 .submit-header h2 { font-size: 20px; font-weight: 700; color: var(--text-primary); }
@@ -244,12 +262,12 @@ onMounted(() => {
 .submit-form { margin-top: 16px; }
 
 .recent-card {
-  background: var(--bg-card);
-  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border-radius: 20px;
   padding: 20px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   margin-top: 16px;
-  border: 1px solid var(--border-light);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 .recent-card h3 { font-size: 15px; font-weight: 600; margin-bottom: 12px; color: var(--text-primary); }
 .recent-list { }
@@ -257,11 +275,15 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 0;
-  border-bottom: 1px solid var(--border-light);
+  padding: 8px 12px;
+  border-radius: 10px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04);
   cursor: pointer;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.recent-item:hover { background: var(--bg-hover); }
+.recent-item:hover {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.04));
+}
 .recent-item:last-child { border-bottom: none; }
 .recent-name { flex: 1; font-size: 14px; color: var(--text-primary); }
 .recent-time { font-size: 12px; color: var(--text-muted); }
@@ -270,25 +292,28 @@ onMounted(() => {
 .dir-picker { }
 .dir-path-bar {
   display: flex; align-items: center; gap: 8px;
-  padding: 8px 0; border-bottom: 1px solid var(--border-light); margin-bottom: 8px;
+  padding: 8px 0; border-bottom: 1px solid rgba(255, 255, 255, 0.35); margin-bottom: 8px;
 }
 .dir-path-text { font-size: 13px; color: var(--text-secondary); font-family: Consolas, monospace; }
 .dir-list {
-  height: 280px; overflow-y: auto; border: 1px solid var(--border);
-  border-radius: 6px; padding: 4px;
+  height: 280px; overflow-y: auto;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 10px; padding: 4px;
+  background: rgba(255, 255, 255, 0.04);
 }
 .dir-item {
   display: flex; align-items: center; gap: 6px;
-  padding: 6px 10px; border-radius: 4px; cursor: pointer;
+  padding: 6px 10px; border-radius: 8px; cursor: pointer;
   font-size: 13px; color: var(--text-secondary);
+  transition: all 0.2s ease;
 }
-.dir-item:hover { background: var(--accent-light); }
-.dir-item.selected { background: var(--accent); color: #fff; }
+.dir-item:hover { background: rgba(64,158,255,0.1); }
+.dir-item.selected { background: rgba(64,158,255,0.2); color: var(--accent); font-weight: 600; }
 .dir-error { padding: 20px; text-align: center; color: var(--danger); font-size: 13px; }
 .dir-empty { padding: 20px; text-align: center; color: var(--text-placeholder); font-size: 13px; }
 .dir-footer {
   display: flex; justify-content: space-between; align-items: center;
-  padding-top: 12px; border-top: 1px solid var(--border-light); margin-top: 8px;
+  padding-top: 12px; border-top: 1px solid rgba(255, 255, 255, 0.35); margin-top: 8px;
 }
 .dir-selected { font-size: 12px; color: var(--text-muted); font-family: Consolas, monospace; }
 </style>

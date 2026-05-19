@@ -1,11 +1,12 @@
 """
-FastAPI 应用 — DevEngine V8 Web 后端
+FastAPI 应用 — DevEngine V9 Web 后端
 
 提供 REST API + WebSocket 实时推送。
 """
 
 import asyncio
 import json
+import logging
 import os
 import sys
 from pathlib import Path
@@ -23,8 +24,9 @@ if _project_root not in sys.path:
 from server.routes.tasks import router as tasks_router
 from server.routes.costs import router as costs_router
 from server.routes.agents import router as agents_router
+from server.routes.settings import router as settings_router
 
-app = FastAPI(title="DevEngine V8", version="8.0.0")
+app = FastAPI(title="DevEngine V9", version="9.0.0")
 
 # CORS — 允许 Vue dev server 访问
 app.add_middleware(
@@ -38,6 +40,7 @@ app.add_middleware(
 app.include_router(tasks_router, prefix="/api/tasks", tags=["tasks"])
 app.include_router(costs_router, prefix="/api/costs", tags=["costs"])
 app.include_router(agents_router, prefix="/api/agents", tags=["agents"])
+app.include_router(settings_router, prefix="/api/settings", tags=["settings"])
 
 
 # ============================================================
@@ -62,7 +65,8 @@ class ConnectionManager:
         for ws in self.active:
             try:
                 await ws.send_json(data)
-            except Exception:
+            except Exception as e:
+                logging.getLogger(__name__).debug("WebSocket 推送失败，断开连接: %s", e)
                 self.disconnect(ws)
 
 
@@ -71,35 +75,53 @@ manager = ConnectionManager()
 
 @app.websocket("/ws/tasks")
 async def task_websocket(ws: WebSocket):
-    """实时推送任务状态变更"""
-    await manager.connect(ws)
-    try:
-        while True:
-            # 每 2 秒推送一次当前任务状态
-            tasks_file = Path(_project_root) / "tasks.json"
-            tasks = []
-            if tasks_file.exists():
-                try:
-                    tasks = json.loads(tasks_file.read_text(encoding="utf-8")).get("tasks", [])
-                except Exception:
-                    pass
+    """事件驱动实时推送任务状态变更"""
+    from server.task_store import load_tasks, get_task_update_event
 
+    await manager.connect(ws)
+    event = get_task_update_event()
+    logger = logging.getLogger(__name__)
+
+    try:
+        # 首次连接立即推送一次
+        tasks = await load_tasks()
+        await ws.send_json({
+            "type": "status_update",
+            "tasks": tasks,
+            "timestamp": datetime.now().isoformat(),
+        })
+
+        while True:
+            # 等待任务数据变更，30 秒超时发心跳
+            try:
+                await asyncio.wait_for(event.wait(), timeout=30)
+                event.clear()
+            except asyncio.TimeoutError:
+                # 心跳：防止代理/负载均衡器断开空闲连接
+                try:
+                    await ws.send_json({"type": "heartbeat", "timestamp": datetime.now().isoformat()})
+                except Exception:
+                    break
+                continue
+
+            # 数据变更，推送最新状态
+            tasks = await load_tasks()
             await ws.send_json({
                 "type": "status_update",
                 "tasks": tasks,
                 "timestamp": datetime.now().isoformat(),
             })
-            await asyncio.sleep(2)
     except WebSocketDisconnect:
         manager.disconnect(ws)
-    except Exception:
+    except Exception as e:
+        logger.warning("WebSocket 任务推送异常: %s", e)
         manager.disconnect(ws)
 
 
 # 健康检查
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "version": "V8", "time": datetime.now().isoformat()}
+    return {"status": "ok", "version": "V9", "time": datetime.now().isoformat()}
 
 
 # 目录浏览 — 供前端目录选择器调用

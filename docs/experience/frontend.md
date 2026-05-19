@@ -114,3 +114,10 @@
 - 发现：Rapier 物理引擎原生支持圆角立方体：`RAPIER.ColliderDesc.roundCuboid(hw, halfH, hd, cr)`，无需手动拼接。2D 碰撞检测和 3D Rapier 碰撞体都能用同一个 `cr` 值。
 - 发现：NavGrid 的 `markRect` 不需要改——矩形膨胀 NAV_INFLATION(0.28) 后圆角(0.12) 的影响已被覆盖，圆角导致的额外可通行区域不超过 0.12m，远小于安全余量。
 - 教训：碰撞形状优化可以同时在两个层面进行：2D 自定义碰撞（isColliding/escapeMultiBody）和 3D 物理引擎（Rapier roundCuboid），两者应使用相同的几何参数。
+
+### 2026-05-19 - 前端错误处理和实时刷新改进
+- 发现：项目中存在大量 `catch { /* ignore */ }` 模式，导致 API 调用失败时用户无感知。统一改为 `ElMessage.error()` 提示用户，非关键操作（如加载最近任务列表）降级为 `console.warn()`。
+- 发现：`ElMessageBox.confirm` 在用户点击取消时抛出字符串 `'cancel'`（不是 Error 对象），catch 块中需用 `if (e === 'cancel' || e?.message === 'cancel') return` 区分用户取消和 API 错误。
+- 发现：DashboardView 原有硬编码的 agents 数组（7 个假数据），应改为调用 `fetchAgents()` API 获取真实数据。AgentInfo 类型的 `status` 字段值为 `'working'` 表示运行中（不是布尔值 `running`）。
+- 发现：`TaskResultSummary` 原有 4 个布尔字段（plan/code_fe/code_be/commit），扩展为 6 步流水线（规划/骨架/编码/验证/修复/提交）时，新增 `scaffold`/`verify`/`fix` 三个可选字段，使用 `??` 运算符做降级映射（如 `r.scaffold ?? r.code_fe`），保证旧数据兼容。
+- 教训：WebSocket 推送 + 轮询 fallback 是实时刷新的标准模式。wsTasks watch 应无条件更新（移除 `if (newTasks.length > 0)` 条件），因为 WS 推送可能携带空数组表示"所有任务已清空"。轮询间隔 30 秒是合理平衡。

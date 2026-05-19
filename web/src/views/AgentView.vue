@@ -1,80 +1,82 @@
 <template>
-  <!-- SVG Liquid Glass Filter — 折射 + 镜面光照 -->
-  <svg class="lg-svg" aria-hidden="true">
-    <defs>
-      <filter id="lg-distort" x="-5%" y="-5%" width="110%" height="110%">
-        <!-- 生成柔和噪波 -->
-        <feTurbulence type="fractalNoise" baseFrequency="0.008" numOctaves="2" seed="3" result="noise" />
-        <feGaussianBlur in="noise" stdDeviation="2" result="smooth" />
-        <!-- 边缘折射扭曲 -->
-        <feDisplacementMap in="SourceGraphic" in2="smooth" scale="12" xChannelSelector="R" yChannelSelector="G" />
-      </filter>
-    </defs>
-  </svg>
+  <div class="agent-view-root">
+    <!-- SVG Liquid Glass Filter — 折射 + 镜面光照 -->
+    <svg class="lg-svg" aria-hidden="true">
+      <defs>
+        <filter id="lg-distort" x="-5%" y="-5%" width="110%" height="110%">
+          <!-- 生成柔和噪波 -->
+          <feTurbulence type="fractalNoise" baseFrequency="0.008" numOctaves="2" seed="3" result="noise" />
+          <feGaussianBlur in="noise" stdDeviation="2" result="smooth" />
+          <!-- 边缘折射扭曲 -->
+          <feDisplacementMap in="SourceGraphic" in2="smooth" scale="12" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </defs>
+    </svg>
 
-  <div class="agent-view">
-    <div class="agent-cards">
-      <div
-        v-for="agent in agents"
-        :key="agent.key"
-        class="glass-card"
-        :class="{ working: agentStates[agent.key] === 'working' }"
-      >
-        <!-- Agent 个性色光晕 -->
-        <div class="card-glow" :style="{ background: `radial-gradient(ellipse at 25% -10%, ${agentColor(agent.key)}30, transparent 65%)` }"></div>
+    <div class="agent-view">
+      <div class="agent-cards">
+        <div
+          v-for="agent in agents"
+          :key="agent.key"
+          class="glass-card"
+          :class="{ working: agentStates[agent.key] === 'working' }"
+        >
+          <!-- Agent 个性色光晕 -->
+          <div class="card-glow" :style="{ background: `radial-gradient(ellipse at 25% -10%, ${agentColor(agent.key)}30, transparent 65%)` }"></div>
 
-        <div class="card-header">
-          <div class="card-avatar" :style="{ background: `linear-gradient(135deg, ${agentColor(agent.key)}, ${agentColor(agent.key)}bb)` }">
-            <span class="avatar-text">{{ AGENT_AVATARS[agent.key] || '?' }}</span>
-            <span v-if="agentStates[agent.key] === 'working'" class="avatar-pulse"></span>
+          <div class="card-header">
+            <div class="card-avatar" :style="{ background: `linear-gradient(135deg, ${agentColor(agent.key)}, ${agentColor(agent.key)}bb)` }">
+              <span class="avatar-text">{{ AGENT_AVATARS[agent.key] || '?' }}</span>
+              <span v-if="agentStates[agent.key] === 'working'" class="avatar-pulse"></span>
+            </div>
+            <div class="card-identity">
+              <div class="card-name">{{ agent.name || AGENT_DISPLAY_NAMES[agent.key] }}</div>
+              <div class="card-role">{{ agent.description || agent.key }}</div>
+            </div>
+            <div class="card-status-badge" :class="agentStates[agent.key]">
+              <span class="status-dot"></span>
+              {{ agentStates[agent.key] === 'working' ? '在岗' : '空闲' }}
+            </div>
           </div>
-          <div class="card-identity">
-            <div class="card-name">{{ agent.name || AGENT_DISPLAY_NAMES[agent.key] }}</div>
-            <div class="card-role">{{ agent.description || agent.key }}</div>
-          </div>
-          <div class="card-status-badge" :class="agentStates[agent.key]">
-            <span class="status-dot"></span>
-            {{ agentStates[agent.key] === 'working' ? '在岗' : '空闲' }}
-          </div>
-        </div>
 
-        <div class="card-action-bar" :class="{ active: agentActions[agent.key] && agentActions[agent.key] !== '空闲' }">
-          <div class="action-content">
-            <span v-if="agentActions[agent.key] && agentActions[agent.key] !== '空闲'" class="action-indicator"></span>
-            <span class="action-text">{{ (agentActions[agent.key] && agentActions[agent.key] !== '空闲') ? agentActions[agent.key] : '等待任务分配...' }}</span>
+          <div class="card-action-bar" :class="{ active: agentActions[agent.key] && agentActions[agent.key] !== '空闲' }">
+            <div class="action-content">
+              <span v-if="agentActions[agent.key] && agentActions[agent.key] !== '空闲'" class="action-indicator"></span>
+              <span class="action-text">{{ (agentActions[agent.key] && agentActions[agent.key] !== '空闲') ? agentActions[agent.key] : '等待任务分配...' }}</span>
+            </div>
           </div>
-        </div>
 
-        <div class="card-info">
-          <div class="info-row">
-            <span class="info-label">模型</span>
-            <span class="info-value model-value">{{ agent.model || '—' }}</span>
+          <div class="card-info">
+            <div class="info-row">
+              <span class="info-label">模型</span>
+              <span class="info-value model-value">{{ agent.model || '—' }}</span>
+            </div>
+            <div class="info-row">
+              <span class="info-label">供应商</span>
+              <span class="info-value">{{ agent.provider || '—' }}</span>
+            </div>
+            <div class="info-row" v-if="agent.active_slot">
+              <span class="info-label">活跃槽位</span>
+              <span class="info-value">{{ agent.active_slot }}</span>
+            </div>
+            <div class="info-row" v-if="agent.phases?.length">
+              <span class="info-label">阶段</span>
+              <span class="info-value">{{ agent.phases.join(' → ') }}</span>
+            </div>
           </div>
-          <div class="info-row">
-            <span class="info-label">供应商</span>
-            <span class="info-value">{{ agent.provider || '—' }}</span>
-          </div>
-          <div class="info-row" v-if="agent.active_slot">
-            <span class="info-label">活跃槽位</span>
-            <span class="info-value">{{ agent.active_slot }}</span>
-          </div>
-          <div class="info-row" v-if="agent.phases?.length">
-            <span class="info-label">阶段</span>
-            <span class="info-value">{{ agent.phases.join(' → ') }}</span>
-          </div>
-        </div>
 
-        <div class="card-tools">
-          <div class="tools-header">
-            <span class="tools-icon">🔧</span>
-            <span class="tools-label">工具</span>
-            <span v-if="agent.tools?.length" class="tools-count">{{ agent.tools.length }}</span>
-          </div>
-          <div class="tools-list" v-if="agent.tools?.length">
-            <span v-for="t in agent.tools" :key="t" class="tool-tag">{{ t }}</span>
-          </div>
-          <div class="tools-list" v-else>
-            <span class="tool-empty">无</span>
+          <div class="card-tools">
+            <div class="tools-header">
+              <span class="tools-icon">🔧</span>
+              <span class="tools-label">工具</span>
+              <span v-if="agent.tools?.length" class="tools-count">{{ agent.tools.length }}</span>
+            </div>
+            <div class="tools-list" v-if="agent.tools?.length">
+              <span v-for="t in agent.tools" :key="t" class="tool-tag">{{ t }}</span>
+            </div>
+            <div class="tools-list" v-else>
+              <span class="tool-empty">无</span>
+            </div>
           </div>
         </div>
       </div>
@@ -153,8 +155,13 @@ onUnmounted(() => { clearInterval(timer) })
 
 .lg-svg { position: absolute; width: 0; height: 0; pointer-events: none; }
 
-.agent-view {
+.agent-view-root {
   height: 100%; display: flex; flex-direction: column;
+  position: relative; overflow: hidden;
+}
+
+.agent-view {
+  flex: 1; display: flex; flex-direction: column;
   position: relative; overflow: hidden;
 }
 
@@ -166,36 +173,20 @@ onUnmounted(() => { clearInterval(timer) })
   overflow-y: auto; min-height: 0; align-content: start;
 }
 
-/* ═══ 核心玻璃卡片（纯半透明，零 backdrop-filter） ═══ */
+/* ═══ 核心玻璃卡片 — 统一液态玻璃效果 ═══ */
 .glass-card {
   position: relative;
-  background: rgba(255, 255, 255, 0.72);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.03));
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
   border: 1px solid rgba(255, 255, 255, 0.8);
-  border-radius: 1.25rem;
+  border-radius: 14px;
   padding: 1.25rem;
   display: flex; flex-direction: column; gap: 12px;
-  box-shadow:
-    0 2px 12px rgba(0, 0, 0, 0.06),
-    inset 0 1px 0 rgba(255, 255, 255, 0.9);
-  transition: background 0.3s ease, box-shadow 0.3s ease, transform 0.3s ease;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  transition: all 0.3s ease;
   overflow: hidden;
   z-index: 0;
-}
-
-/* ::after 弧形高光层 — 液态玻璃标志 */
-.glass-card::after {
-  content: '';
-  position: absolute;
-  top: 0; left: 0;
-  width: 100%; height: 100%;
-  background: linear-gradient(135deg, rgba(255,255,255,0.15) 0%, transparent 50%);
-  border-radius: 1.25rem;
-  box-shadow:
-    inset -10px -8px 0 -11px rgba(255, 255, 255, 1),
-    inset 0 -9px 0 -8px rgba(255, 255, 255, 1);
-  opacity: 0.4;
-  z-index: -1;
-  pointer-events: none;
 }
 
 /* Agent 色彩光晕 */
@@ -210,21 +201,16 @@ onUnmounted(() => { clearInterval(timer) })
 
 /* 悬停 */
 .glass-card:hover {
-  background: rgba(255, 255, 255, 0.65);
-  box-shadow:
-    0 12px 40px rgba(31, 38, 135, 0.2),
-    inset 0 4px 16px rgba(255, 255, 255, 0.5);
-  transform: translateY(-3px);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.06));
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  transform: translateY(-2px);
 }
 .glass-card:hover .card-glow { opacity: 0.7; }
 
 /* 工作状态 */
 .glass-card.working {
-  border-color: rgba(255, 255, 255, 0.6);
-  box-shadow:
-    0 8px 32px rgba(103, 194, 58, 0.12),
-    0 8px 32px rgba(31, 38, 135, 0.1),
-    inset 0 4px 16px rgba(255, 255, 255, 0.4);
+  border-color: rgba(255, 255, 255, 0.8);
+  box-shadow: 0 2px 12px rgba(103, 194, 58, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.6);
 }
 .glass-card.working::before {
   content: ''; position: absolute; top: 0; left: 0; right: 0; height: 2px; z-index: 3;
@@ -254,13 +240,13 @@ onUnmounted(() => { clearInterval(timer) })
 
 .card-status-badge {
   font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 10px;
-  background: rgba(255,255,255,0.5);
+  background: rgba(255,255,255,0.06);
   color: var(--text-muted);
   display: flex; align-items: center; gap: 5px; white-space: nowrap; flex-shrink: 0;
   border: 1px solid rgba(0, 0, 0, 0.06);
 }
 .card-status-badge .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-placeholder); flex-shrink: 0; }
-.card-status-badge.working { background: rgba(103,194,58,0.15); color: var(--success); border-color: rgba(255,255,255,0.5); }
+.card-status-badge.working { background: rgba(103,194,58,0.15); color: var(--success); border-color: rgba(255,255,255,0.06); }
 .card-status-badge.working .status-dot { background: var(--success); box-shadow: 0 0 6px rgba(103,194,58,0.5); }
 
 /* ── Action Bar ── */

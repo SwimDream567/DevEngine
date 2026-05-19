@@ -63,6 +63,12 @@ const router = createRouter({
       component: () => import('../views/PoseEditorView.vue'),
       meta: { title: '动作编辑器', icon: 'Avatar' },
     },
+    {
+      path: '/settings',
+      name: 'Settings',
+      component: () => import('../views/SettingsView.vue'),
+      meta: { title: '系统设置', icon: 'Setting' },
+    },
   ],
 })
 

@@ -16,11 +16,12 @@ class TaskRunner:
     """独立任务执行器 — 每个任务有自己的 Agent 缓存"""
 
     def __init__(self, task_id: str, requirement: str, project_dir: str,
-                 priority: int = 0):
+                 priority: int = 0, task_name: str = ""):
         self.task_id = task_id
         self.requirement = requirement
         self.project_dir = project_dir
         self.priority = priority
+        self.task_name = task_name
 
         # 任务级别的 Agent 缓存（不与其它任务共享）
         self._agents_cache: dict[str, AssistantAgent] = {}
@@ -52,8 +53,13 @@ class TaskRunner:
                 self.requirement,
                 self.project_dir,
                 agent_factory=self.get_agent,
+                task_name=self.task_name,
             )
             self.status = "done"
+        except asyncio.CancelledError:
+            self.status = "failed"
+            self.error = "任务被取消"
+            raise
         except Exception as e:
             self.status = "failed"
             self.error = str(e)
@@ -68,8 +74,9 @@ class TaskRunner:
             try:
                 from autogen_engine import _clear_all_agent_status
                 _clear_all_agent_status()
-            except Exception:
-                pass
+            except Exception as e:
+                import logging
+                logging.getLogger(__name__).debug("清理 Agent 状态失败: %s", e)
 
     def to_dict(self) -> dict:
         """序列化为字典"""

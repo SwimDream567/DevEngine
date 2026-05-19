@@ -35,7 +35,8 @@ function connect() {
         // 通知所有订阅者
         refreshCallbacks.forEach(cb => cb())
       }
-    } catch { /* ignore */ }
+      // heartbeat 消息仅保活，无需处理
+    } catch (e) { console.warn('[WS] 消息解析失败', e) }
   }
 
   ws.onclose = () => {

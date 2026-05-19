@@ -20,7 +20,7 @@
           <template #header>模型分布</template>
           <div v-for="(data, model) in summary.by_model" :key="model" class="model-row">
             <span>{{ model }}</span>
-            <el-progress :percentage="calcPct(data.total_tokens || 0)" :stroke-width="14" />
+            <el-progress :percentage="calcPct((data.prompt_tokens || 0) + (data.completion_tokens || 0))" :stroke-width="14" />
           </div>
         </el-card>
       </el-col>
@@ -30,15 +30,25 @@
 
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import axios from 'axios'
+import { ElMessage } from 'element-plus'
+import { fetchCostSummary } from '../api'
+import type { CostSummary } from '../types'
 
-const summary = ref<any>({})
+const summary = ref<CostSummary>({
+  total_prompt_tokens: 0,
+  total_completion_tokens: 0,
+  total_tokens: 0,
+  total_calls: 0,
+  by_model: {},
+  task_count: 0,
+  updated_at: '',
+})
 
 async function loadCosts() {
   try {
-    const { data } = await axios.get('/api/costs/summary')
+    const data = await fetchCostSummary()
     summary.value = data
-  } catch { /* ignore */ }
+  } catch { ElMessage.error('加载消耗数据失败') }
 }
 
 function formatNumber(n: number) {
@@ -56,7 +66,7 @@ onMounted(loadCosts)
 <style scoped>
 .cost-dashboard { max-width: 1000px; margin: 0 auto; }
 .stat-value { font-size: 32px; font-weight: bold; color: #409eff; }
-.stat-sub { color: #909399; font-size: 13px; margin-top: 8px; }
+.stat-sub { color: var(--text-muted); font-size: 13px; margin-top: 8px; }
 .model-row { margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
 .model-row span { min-width: 120px; font-size: 13px; }
 </style>

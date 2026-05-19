@@ -543,7 +543,7 @@ export class OfficeScene {
       pet.rotation.set(...petRot)
       const s = isHuman ? 1.0 : cfg.scale
       pet.scale.set(s, s, s)
-      pet.traverse((c) => { if (c instanceof THREE.Mesh) { c.castShadow = true; c.receiveShadow = true } })
+      pet.traverse((c) => { if (c instanceof THREE.Mesh) { c.receiveShadow = true } })
       this.scene.add(pet)
       this.petMeshes.set(key, pet)
     }
@@ -1412,6 +1412,14 @@ export class OfficeScene {
 
     let animating = false
 
+    // ── Cache other agent positions once per frame ──
+    const cachedOtherPositions: { x: number; z: number; key: string }[] = []
+    for (const k of AGENT_ORDER) {
+      const m = this.petMeshes.get(k)
+      if (m) cachedOtherPositions.push({ x: m.position.x, z: m.position.z, key: k })
+    }
+    const getOtherPositions = (excludeKey: string) => cachedOtherPositions.filter(p => p.key !== excludeKey)
+
     // ── Walk animation helper ──
     const animateWalk = (pet: THREE.Group, parts: BlockHumanParts | undefined, walkPhase: number) => {
       const s = Math.sin(walkPhase)
@@ -1448,13 +1456,7 @@ export class OfficeScene {
       const targetX = oldX + dirX * step
       const targetZ = oldZ + dirZ * step
 
-      // Collect other agents' current positions with keys for avoidance
-      const otherPositions: { x: number; z: number; key: string }[] = []
-      for (const k of AGENT_ORDER) {
-        if (k === agentKey) continue
-        const m = this.petMeshes.get(k)
-        if (m) otherPositions.push({ x: m.position.x, z: m.position.z, key: k })
-      }
+      const otherPositions = getOtherPositions(agentKey)
 
       const result = resolveCollision(
         oldX, oldZ, targetX, targetZ, AGENT_COLLISION_RADIUS,
@@ -1510,11 +1512,6 @@ export class OfficeScene {
         behavior.totalStuckTime = (behavior.totalStuckTime ?? 0) + dt
         if (behavior.stuckTimer > 0.7) {
           behavior.stuckTimer = 0
-          // Diagnostic: log stuck state for open-area debugging
-          const pathLen = behavior.pathNodes?.length ?? 0
-          const pIdx = behavior.pathIndex ?? 0
-          const inCollision = isColliding(oldX, oldZ, AGENT_COLLISION_RADIUS, OBSTACLES)
-          console.warn(`[STUCK] ${key} at (${oldX.toFixed(2)}, ${oldZ.toFixed(2)}) mode=${behavior.mode} target=(${behavior.target.x.toFixed(2)}, ${behavior.target.z.toFixed(2)}) path=[${pIdx}/${pathLen}] collision=${inCollision} disp=${effectiveDisp.toFixed(4)}`)
           return true
         }
       } else {
@@ -1555,7 +1552,6 @@ export class OfficeScene {
       }
 
       behavior.repathCount = (behavior.repathCount ?? 0) + 1
-      console.warn(`[REPATH] ${key} count=${behavior.repathCount} pos=(${pet?.position.x.toFixed(2)}, ${pet?.position.z.toFixed(2)}) target=(${targetX.toFixed(2)}, ${targetZ.toFixed(2)})`)
 
       if (behavior.repathCount > 3) {
         // Too many failures — fall back to idle or pick a completely new target
@@ -1664,11 +1660,8 @@ export class OfficeScene {
       switch (behavior.mode) {
         case 'idle_sitting': {
           behavior.idleTimer -= dt
-          const phase = (this.bobPhases.get(key) ?? 0) + dt * 1.0; this.bobPhases.set(key, phase)
-          pet.position.y = SIT_BODY_Y + Math.sin(phase) * 0.002
-          if (parts) { parts.leftLegGroup.rotation.x = SIT_LEG_X; parts.rightLegGroup.rotation.x = SIT_LEG_X; parts.leftKneeGroup.rotation.x = SIT_KNEE_X; parts.rightKneeGroup.rotation.x = SIT_KNEE_X; parts.leftArmGroup.rotation.set(SIT_L_ARM_X, 0, SIT_L_ARM_Z); parts.rightArmGroup.rotation.set(SIT_R_ARM_X, 0, SIT_R_ARM_Z); parts.leftForearmGroup.rotation.set(SIT_L_FORE_X, 0, SIT_L_FORE_Z); parts.rightForearmGroup.rotation.set(SIT_R_FORE_X, 0, SIT_R_FORE_Z) }
-          animating = true
-          if (behavior.idleTimer <= 0) { behavior.mode = 'stand_up'; behavior.animProgress = 0 }
+          // No visible animation in sitting — skip rendering to save GPU
+          if (behavior.idleTimer <= 0) { behavior.mode = 'stand_up'; behavior.animProgress = 0; animating = true }
           break
         }
         case 'stand_up': {
@@ -1730,13 +1723,7 @@ export class OfficeScene {
               const speed = behavior.walkSpeed * dt; const step = Math.min(speed, dist)
               const newX = pet.position.x + (dx / dist) * step
               const newZ = pet.position.z + (dz / dist) * step
-              // Agent-agent avoidance (skip static obstacles — agent is escaping collision zone)
-              const otherPositions: { x: number; z: number; key: string }[] = []
-              for (const k of AGENT_ORDER) {
-                if (k === key) continue
-                const m = this.petMeshes.get(k)
-                if (m) otherPositions.push({ x: m.position.x, z: m.position.z, key: k })
-              }
+              const otherPositions = getOtherPositions(key)
               const avoidResult = resolveCollision(newX, newZ, newX, newZ, AGENT_COLLISION_RADIUS, otherPositions, key)
               pet.position.x = avoidResult.x; pet.position.z = avoidResult.z
               // Rotate towards current path target
@@ -1806,12 +1793,7 @@ export class OfficeScene {
           behavior.idleTimer -= dt; pet.position.y = STAND_Y
           // Passive avoidance: step aside if another agent is too close
           {
-            const otherPositions: { x: number; z: number; key: string }[] = []
-            for (const k of AGENT_ORDER) {
-              if (k === key) continue
-              const m = this.petMeshes.get(k)
-              if (m) otherPositions.push({ x: m.position.x, z: m.position.z, key: k })
-            }
+            const otherPositions = getOtherPositions(key)
             const avoidResult = resolveCollision(pet.position.x, pet.position.z, pet.position.x, pet.position.z, AGENT_COLLISION_RADIUS, otherPositions, key)
             if (Math.abs(avoidResult.x - pet.position.x) > 0.005 || Math.abs(avoidResult.z - pet.position.z) > 0.005) {
               pet.position.x += (avoidResult.x - pet.position.x) * Math.min(1, dt * 4)
@@ -1821,13 +1803,11 @@ export class OfficeScene {
               animateWalk(pet, parts, walkPhase); animating = true
             }
           }
-          const phase = (this.bobPhases.get(key) ?? 0) + dt * 0.5; this.bobPhases.set(key, phase)
-          pet.rotation.y += Math.sin(phase) * 0.002
+          // Reset joints to standing pose when not avoiding
           if (parts && !animating) { parts.leftLegGroup.rotation.x = 0; parts.rightLegGroup.rotation.x = 0; parts.leftKneeGroup.rotation.x = 0; parts.rightKneeGroup.rotation.x = 0; parts.leftArmGroup.rotation.set(0, 0, 0); parts.rightArmGroup.rotation.set(0, 0, 0); parts.leftForearmGroup.rotation.set(0, 0, 0); parts.rightForearmGroup.rotation.set(0, 0, 0) }
-          animating = true
           if (behavior.idleTimer <= 0) {
             const l = pickLeisureTarget(behavior, this.getOtherAgentTargets(key)); behavior.target.copy(l.target); behavior.mode = 'walking'
-            this.requestPath(key, l.target.x, l.target.z); behavior.walkElapsed = 0
+            this.requestPath(key, l.target.x, l.target.z); behavior.walkElapsed = 0; animating = true
           }
           break
         }

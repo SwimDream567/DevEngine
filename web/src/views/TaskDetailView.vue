@@ -119,10 +119,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, h, defineComponent, type PropType } from 'vue'
+import { ref, computed, onMounted, onUnmounted, h, defineComponent, watch, type PropType } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ArrowLeft, RefreshRight, Plus } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
 import { fetchTask, fetchTaskReport, fetchTaskFiles, cancelTask, retryTask } from '../api'
+import { wsTasks } from '../stores/wsStore'
 import type { Task } from '../types'
 import { STATUS_CONFIG } from '../types'
 import dayjs from 'dayjs'
@@ -245,8 +247,10 @@ const progressItems = computed(() => {
   const r = task.value.result_summary
   return [
     { label: '规划', done: r.plan },
-    { label: '前端', done: r.code_fe },
-    { label: '后端', done: r.code_be },
+    { label: '骨架', done: r.scaffold ?? r.code_fe },
+    { label: '编码', done: r.code_fe && r.code_be },
+    { label: '验证', done: r.verify ?? r.commit },
+    { label: '修复', done: r.fix ?? r.commit },
     { label: '提交', done: r.commit },
   ]
 })
@@ -255,7 +259,7 @@ async function loadAll() {
   const id = route.params.id as string
   loading.value = true
   try { task.value = await fetchTask(id) }
-  catch { /* ignore */ }
+  catch { ElMessage.error('加载任务详情失败') }
   finally { loading.value = false }
 
   reportLoading.value = true
@@ -273,20 +277,35 @@ async function loadAll() {
 
 async function doCancel() {
   if (!task.value) return
-  await cancelTask(task.value.id)
-  await loadAll()
+  try {
+    await cancelTask(task.value.id)
+    await loadAll()
+  } catch {
+    ElMessage.error('取消任务失败')
+  }
 }
 
 async function doRetry() {
   if (!task.value) return
-  await retryTask(task.value.id)
-  await loadAll()
+  try {
+    await retryTask(task.value.id)
+    await loadAll()
+  } catch {
+    ElMessage.error('重试任务失败')
+  }
 }
 
 function appendTask() {
   if (!task.value) return
   router.push({ path: '/submit', query: { project_dir: task.value.project_dir || '' } })
 }
+
+// WebSocket 推送时自动刷新当前任务
+watch(wsTasks, (newTasks) => {
+  if (!task.value) return
+  const updated = newTasks.find(t => t.id === task.value!.id)
+  if (updated) task.value = updated
+})
 
 onMounted(loadAll)
 </script>
@@ -320,12 +339,12 @@ onMounted(loadAll)
 
 /* ---- 头部概览卡片 ---- */
 .hero-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  border-radius: 20px;
   padding: 24px 32px;
   margin-bottom: 24px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 .hero-top {
   display: flex;
@@ -382,8 +401,8 @@ onMounted(loadAll)
   align-items: center;
   gap: 0;
   padding: 14px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
+  border-top: 1px solid rgba(255, 255, 255, 0.35);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
 }
 .meta-chip {
   display: flex;
@@ -437,7 +456,7 @@ onMounted(loadAll)
   justify-content: center;
   font-size: 12px;
   font-weight: 600;
-  background: var(--bg-muted);
+  background: rgba(255, 255, 255, 0.06);
   color: var(--text-muted);
   border: 2px solid var(--border);
   transition: all 0.3s;
@@ -479,12 +498,12 @@ onMounted(loadAll)
 
 /* ---- 内容区段 ---- */
 .content-section {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
   padding: 20px 24px;
   margin-bottom: 16px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .error-section {
   border-color: rgba(220,38,38,0.3);
@@ -521,7 +540,7 @@ onMounted(loadAll)
 
 /* ---- 错误文本 ---- */
 .error-text {
-  background: var(--bg-muted);
+  background: rgba(255, 255, 255, 0.06);
   border: 1px solid rgba(220,38,38,0.3);
   border-radius: 6px;
   padding: 14px 18px;
@@ -571,14 +590,14 @@ onMounted(loadAll)
   margin: 4px 0;
 }
 .markdown-body :deep(code) {
-  background: var(--bg-muted);
+  background: rgba(255, 255, 255, 0.06);
   padding: 2px 6px;
   border-radius: 3px;
   font-size: 13px;
   font-family: 'SF Mono', 'Cascadia Code', monospace;
 }
 .markdown-body :deep(pre) {
-  background: var(--bg-muted);
+  background: rgba(255, 255, 255, 0.06);
   border: 1px solid var(--border);
   color: var(--text-primary);
   padding: 16px;
@@ -604,7 +623,7 @@ onMounted(loadAll)
   text-align: left;
 }
 .markdown-body :deep(th) {
-  background: var(--bg-muted);
+  background: rgba(255, 255, 255, 0.06);
   font-weight: 600;
 }
 .markdown-body :deep(blockquote) {
@@ -632,11 +651,11 @@ onMounted(loadAll)
 
 /* ---- 右侧边栏 ---- */
 .side-card {
-  background: var(--bg-card);
-  border: 1px solid var(--border);
-  border-radius: 8px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
   padding: 16px 20px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.1);
 }
 .side-header {
   display: flex;
@@ -644,7 +663,7 @@ onMounted(loadAll)
   justify-content: space-between;
   margin-bottom: 12px;
   padding-bottom: 10px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
 }
 .side-title {
   font-size: 14px;
@@ -655,9 +674,10 @@ onMounted(loadAll)
 .file-count {
   font-size: 12px;
   color: var(--text-muted);
-  background: var(--bg-muted);
-  padding: 2px 8px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.04));
+  padding: 2px 10px;
   border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.4);
 }
 
 /* ---- 文件树 ---- */
@@ -684,7 +704,7 @@ onMounted(loadAll)
   user-select: none;
 }
 .ftree-dir:hover {
-  background: var(--bg-muted);
+  background: rgba(255, 255, 255, 0.06);
 }
 .ftree-file {
   color: var(--text-secondary);
@@ -713,7 +733,7 @@ onMounted(loadAll)
 .ftree-badge {
   font-size: 10px;
   color: var(--text-muted);
-  background: var(--bg-muted);
+  background: rgba(255, 255, 255, 0.06);
   padding: 0 6px;
   border-radius: 8px;
   flex-shrink: 0;

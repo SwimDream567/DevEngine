@@ -3,9 +3,12 @@
 """
 
 import json
+import logging
 import sys
 from pathlib import Path
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter
 
@@ -23,7 +26,8 @@ def _load_costs() -> dict:
         return {}
     try:
         return json.loads(COSTS_FILE.read_text(encoding="utf-8"))
-    except Exception:
+    except (json.JSONDecodeError, OSError) as e:
+        logger.debug("读取 costs.json 失败: %s", e)
         return {}
 
 

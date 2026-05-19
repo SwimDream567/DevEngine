@@ -60,7 +60,7 @@
           </div>
           <div class="agent-grid">
             <div v-for="agent in agents" :key="agent.key" class="agent-item">
-              <div class="agent-dot" :class="{ active: agent.running }"></div>
+              <div class="agent-dot" :class="{ active: agent.status === 'working' }"></div>
               <div class="agent-name">{{ agent.name }}</div>
               <div class="agent-model">{{ agent.model }}</div>
             </div>
@@ -84,10 +84,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted } from 'vue'
-import { fetchTasks } from '../api'
+import { ref, computed, onMounted, watch, onUnmounted } from 'vue'
+import { fetchTasks, fetchAgents } from '../api'
+import { ElMessage } from 'element-plus'
+import { wsTasks, wsConnected } from '../stores/wsStore'
 import EmptyState from '../components/EmptyState.vue'
-import type { Task } from '../types'
+import type { Task, AgentInfo } from '../types'
 import { STATUS_CONFIG } from '../types'
 import dayjs from 'dayjs'
 import relativeTime from 'dayjs/plugin/relativeTime'
@@ -98,16 +100,7 @@ dayjs.locale('zh-cn')
 
 const tasks = ref<Task[]>([])
 const loading = ref(false)
-
-const agents = ref([
-  { key: 'planner', name: 'Planner', model: 'glm-5.1', running: false },
-  { key: 'scaffold', name: 'Scaffold', model: 'glm-5.1', running: false },
-  { key: 'backend', name: 'Backend', model: 'glm-5.1', running: false },
-  { key: 'frontend', name: 'Frontend', model: 'glm-5.1', running: false },
-  { key: 'api_tester', name: 'API Tester', model: 'glm-4.5-air', running: false },
-  { key: 'ui_tester', name: 'UI Tester', model: 'glm-4.5-air', running: false },
-  { key: 'reviewer', name: 'Reviewer', model: 'glm-5.1', running: false },
-])
+const agents = ref<AgentInfo[]>([])
 
 // 有 processing 任务时标记相关 Agent
 const stats = computed(() => {
@@ -127,28 +120,58 @@ function statusColor(s: string) { return STATUS_CONFIG[s as keyof typeof STATUS_
 function statusLabel(s: string) { return STATUS_CONFIG[s as keyof typeof STATUS_CONFIG]?.label || s }
 function formatTime(t: string | null) { return t ? dayjs(t).fromNow() : '--' }
 
-onMounted(async () => {
+// WebSocket 推送时自动更新任务
+watch(wsTasks, (newTasks) => {
+  if (newTasks.length > 0) tasks.value = newTasks
+})
+
+// 30 秒轮询作为 fallback
+let pollTimer: ReturnType<typeof setInterval> | null = null
+
+async function loadAll() {
   loading.value = true
   try {
-    tasks.value = await fetchTasks()
-  } catch { /* ignore */ }
-  finally { loading.value = false }
+    const [taskData, agentData] = await Promise.all([fetchTasks(), fetchAgents()])
+    tasks.value = taskData
+    agents.value = agentData
+  } catch {
+    ElMessage.error('加载任务失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+onMounted(() => {
+  loadAll()
+  pollTimer = setInterval(() => {
+    loadAll()
+  }, 30000)
+})
+
+onUnmounted(() => {
+  if (pollTimer) clearInterval(pollTimer)
 })
 </script>
 
 <style scoped>
 .stat-row { margin-bottom: 16px; }
 .stat-card {
-  background: var(--bg-card);
-  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border-radius: 20px;
   padding: 18px 20px;
   display: flex;
   align-items: center;
   gap: 16px;
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--border-light);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.65);
   position: relative;
   overflow: hidden;
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.stat-card:hover {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.1));
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transform: translateY(-2px);
 }
 .stat-card::after {
   content: '';
@@ -156,7 +179,7 @@ onMounted(async () => {
   top: 0; right: 0;
   width: 80px; height: 80px;
   border-radius: 50%;
-  opacity: 0.04;
+  background: radial-gradient(circle, rgba(64, 158, 255, 0.06), transparent 70%);
   transform: translate(30%, -30%);
 }
 .stat-icon { opacity: 0.9; }
@@ -164,15 +187,19 @@ onMounted(async () => {
 .stat-label { font-size: 12px; color: var(--text-muted); margin-top: 4px; letter-spacing: 0.3px; }
 
 .panel {
-  background: var(--bg-card);
-  border-radius: 10px;
-  box-shadow: var(--shadow-sm);
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border-radius: 20px;
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   overflow: hidden;
-  border: 1px solid var(--border-light);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.panel:hover {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 .panel-header {
   padding: 14px 20px;
-  border-bottom: 1px solid var(--border-light);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -185,12 +212,17 @@ onMounted(async () => {
   align-items: center;
   gap: 12px;
   padding: 10px 8px;
-  border-radius: 8px;
+  border-radius: 10px;
   cursor: pointer;
-  transition: background 0.15s;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.task-row:hover { background: var(--bg-hover); }
-.task-status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.task-row:hover {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.06), rgba(255, 255, 255, 0.04));
+}
+.task-status-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+  box-shadow: 0 0 6px currentColor;
+}
 .task-info { flex: 1; min-width: 0; }
 .task-name { font-size: 14px; color: var(--text-primary); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .task-meta { font-size: 12px; color: var(--text-muted); margin-top: 2px; display: flex; gap: 12px; }
@@ -201,14 +233,23 @@ onMounted(async () => {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  border-radius: 8px;
-  background: var(--bg-muted);
-  border: 1px solid transparent;
-  transition: all 0.2s;
+  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.06));
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
-.agent-item:hover { border-color: var(--border); }
+.agent-item:hover {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border-color: rgba(255, 255, 255, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
 .agent-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--text-placeholder); flex-shrink: 0; }
-.agent-dot.active { background: var(--success); box-shadow: 0 0 6px rgba(103,194,58,0.5); animation: pulse 2s infinite; }
+.agent-dot.active {
+  background: var(--success);
+  box-shadow: 0 0 8px rgba(103,194,58,0.6);
+  animation: pulse 2s infinite;
+}
 .agent-name { font-size: 13px; color: var(--text-primary); font-weight: 500; flex: 1; }
 .agent-model { font-size: 11px; color: var(--text-muted); font-family: 'Consolas', 'SF Mono', monospace; }
 

@@ -80,6 +80,7 @@
 
 <script setup lang="ts">
 import { ref, reactive, onMounted } from 'vue'
+import { ElMessage } from 'element-plus'
 import { fetchCostSummary } from '../api'
 import EmptyState from '../components/EmptyState.vue'
 import type { CostSummary } from '../types'
@@ -109,7 +110,7 @@ onMounted(async () => {
   try {
     const data = await fetchCostSummary()
     Object.assign(summary, data)
-  } catch { /* ignore */ }
+  } catch { ElMessage.error('加载消耗数据失败') }
   finally { loading.value = false }
 })
 </script>
@@ -117,25 +118,35 @@ onMounted(async () => {
 <style scoped>
 .stat-row { margin-bottom: 16px; }
 .stat-card {
-  background: var(--bg-card);
-  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border-radius: 20px;
   padding: 16px 20px;
   display: flex;
   align-items: center;
   gap: 12px;
-  box-shadow: var(--shadow-sm);
-  border: 1px solid var(--border-light);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.stat-card:hover {
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.12), rgba(255, 255, 255, 0.1));
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  transform: translateY(-2px);
 }
 .stat-value { font-size: 24px; font-weight: 700; color: var(--text-primary); }
 .stat-label { font-size: 12px; color: var(--text-muted); margin-top: 2px; }
 
 .panel {
-  background: var(--bg-card);
-  border-radius: 10px;
+  background: linear-gradient(135deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.08));
+  border-radius: 20px;
   padding: 20px;
-  box-shadow: var(--shadow-sm);
+  box-shadow: 0 4px 24px rgba(0, 0, 0, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.1);
   margin-bottom: 16px;
-  border: 1px solid var(--border-light);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.panel:hover {
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 .panel h3 { font-size: 15px; font-weight: 600; margin-bottom: 16px; color: var(--text-primary); }
 

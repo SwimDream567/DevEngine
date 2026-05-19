@@ -1,8 +1,10 @@
 """
 任务管理 API — CRUD + 取消/重试
+
+V10: 使用共享 task_store 模块，统一并发保护。
 """
 
-import json
+import asyncio
 import sys
 from pathlib import Path
 from datetime import datetime
@@ -15,47 +17,36 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 from server.models import TaskCreateRequest, TaskResponse
+from server.task_store import load_tasks, save_tasks, get_async_lock
 
 router = APIRouter()
-
-TASKS_FILE = Path(_project_root) / "tasks.json"
-
-
-def _load_tasks() -> list:
-    if not TASKS_FILE.exists():
-        return []
-    with open(TASKS_FILE, "r", encoding="utf-8") as f:
-        return json.load(f).get("tasks", [])
-
-
-def _save_tasks(tasks: list):
-    TASKS_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with open(TASKS_FILE, "w", encoding="utf-8") as f:
-        json.dump({"tasks": tasks}, f, ensure_ascii=False, indent=2)
 
 
 @router.post("", response_model=TaskResponse)
 async def create_task(req: TaskCreateRequest):
     """提交新任务"""
-    tasks = _load_tasks()
-    new_task = {
-        "id": f"task_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-        "name": req.name,
-        "description": req.description,
-        "status": "pending",
-        "priority": req.priority,
-        "project_dir": req.project_dir,
-        "created_at": datetime.now().isoformat(),
-    }
-    tasks.append(new_task)
-    _save_tasks(tasks)
+    lock = get_async_lock()
+    async with lock:
+        from server.task_store import load_tasks_sync, save_tasks_sync
+        tasks = load_tasks_sync()
+        new_task = {
+            "id": f"task_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
+            "name": req.name,
+            "description": req.description,
+            "status": "pending",
+            "priority": req.priority,
+            "project_dir": req.project_dir,
+            "created_at": datetime.now().isoformat(),
+        }
+        tasks.append(new_task)
+        save_tasks_sync(tasks)
     return TaskResponse(**new_task)
 
 
 @router.get("")
 async def list_tasks(status: Optional[str] = None):
     """获取任务列表（支持按状态筛选）"""
-    tasks = _load_tasks()
+    tasks = await load_tasks()
     if status:
         tasks = [t for t in tasks if t.get("status") == status]
     return tasks
@@ -64,7 +55,7 @@ async def list_tasks(status: Optional[str] = None):
 @router.get("/{task_id}")
 async def get_task(task_id: str):
     """获取任务详情"""
-    tasks = _load_tasks()
+    tasks = await load_tasks()
     for t in tasks:
         if t.get("id") == task_id:
             return t
@@ -74,48 +65,68 @@ async def get_task(task_id: str):
 @router.post("/{task_id}/cancel")
 async def cancel_task(task_id: str):
     """取消任务"""
-    tasks = _load_tasks()
-    for t in tasks:
-        if t.get("id") == task_id:
-            if t.get("status") in ("pending", "processing"):
-                t["status"] = "cancelled"
-                t["cancelled_at"] = datetime.now().isoformat()
-                _save_tasks(tasks)
-                return {"message": "已取消", "task_id": task_id}
-            raise HTTPException(status_code=400, detail=f"无法取消状态为 {t.get('status')} 的任务")
-    raise HTTPException(status_code=404, detail="任务不存在")
+    lock = get_async_lock()
+    async with lock:
+        from server.task_store import load_tasks_sync, save_tasks_sync
+        tasks = load_tasks_sync()
+        for t in tasks:
+            if t.get("id") == task_id:
+                if t.get("status") in ("pending", "processing"):
+                    t["status"] = "cancelled"
+                    t["cancelled_at"] = datetime.now().isoformat()
+                    save_tasks_sync(tasks)
+                    return {"message": "已取消", "task_id": task_id}
+                raise HTTPException(status_code=400, detail=f"无法取消状态为 {t.get('status')} 的任务")
+        raise HTTPException(status_code=404, detail="任务不存在")
 
 
 @router.post("/{task_id}/retry")
 async def retry_task(task_id: str):
-    """重试失败任务"""
-    tasks = _load_tasks()
-    for t in tasks:
-        if t.get("id") == task_id:
-            if t.get("status") in ("failed", "cancelled"):
-                t["status"] = "pending"
-                t["error"] = None
-                t["started_at"] = None
-                t["completed_at"] = None
-                _save_tasks(tasks)
-                return {"message": "已重新入队", "task_id": task_id}
-            raise HTTPException(status_code=400, detail=f"无法重试状态为 {t.get('status')} 的任务")
-    raise HTTPException(status_code=404, detail="任务不存在")
+    """重试任务（支持 failed/cancelled/processing 状态，processing 表示强制重启卡死任务）"""
+    lock = get_async_lock()
+    async with lock:
+        from server.task_store import load_tasks_sync, save_tasks_sync
+        tasks = load_tasks_sync()
+        for t in tasks:
+            if t.get("id") == task_id:
+                if t.get("status") in ("failed", "cancelled", "processing"):
+                    t["status"] = "pending"
+                    t["error"] = None
+                    t["started_at"] = None
+                    t["completed_at"] = None
+                    t["result_summary"] = None
+                    save_tasks_sync(tasks)
+                    return {"message": "已重新入队", "task_id": task_id}
+                raise HTTPException(status_code=400, detail=f"无法重试状态为 {t.get('status')} 的任务")
+        raise HTTPException(status_code=404, detail="任务不存在")
+
+
+@router.delete("/{task_id}")
+async def delete_task(task_id: str):
+    """删除任务"""
+    lock = get_async_lock()
+    async with lock:
+        from server.task_store import load_tasks_sync, save_tasks_sync
+        tasks = load_tasks_sync()
+        original_len = len(tasks)
+        tasks = [t for t in tasks if t.get("id") != task_id]
+        if len(tasks) == original_len:
+            raise HTTPException(status_code=404, detail="任务不存在")
+        save_tasks_sync(tasks)
+    return {"message": "已删除", "task_id": task_id}
 
 
 @router.get("/{task_id}/report")
 async def get_task_report(task_id: str):
     """获取任务的开发报告（匹配最新）"""
-    tasks = _load_tasks()
+    tasks = await load_tasks()
     for t in tasks:
         if t.get("id") == task_id:
             project_dir = t.get("project_dir", "")
             report_dir = Path(project_dir) / "docs" / "reports"
-            # 1. 精确名
             exact = Path(project_dir) / "docs" / "dev-report.md"
             if exact.exists():
                 return {"content": exact.read_text(encoding="utf-8"), "path": str(exact)}
-            # 2. 带时间戳的（取最新的）
             if report_dir.exists():
                 candidates = sorted(report_dir.glob("dev-report-*.md"), reverse=True)
                 if candidates:
@@ -153,8 +164,7 @@ def _scan_files_sync(project_path: Path, project_dir: str) -> dict:
 @router.get("/{task_id}/files")
 async def get_task_files(task_id: str):
     """获取任务生成的文件列表（树形结构，轻量级不读文件内容）"""
-    import asyncio
-    tasks = _load_tasks()
+    tasks = await load_tasks()
     for t in tasks:
         if t.get("id") == task_id:
             project_dir = t.get("project_dir", "")

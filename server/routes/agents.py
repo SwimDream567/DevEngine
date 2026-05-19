@@ -3,9 +3,12 @@ Agent 状态 API — 返回 7 个 Agent 的当前配置 + 活跃状态
 """
 
 import json
+import logging
 import sys
 from pathlib import Path
 from datetime import datetime
+
+logger = logging.getLogger(__name__)
 
 from fastapi import APIRouter
 
@@ -52,8 +55,8 @@ def _load_agent_configs() -> list:
     if STATUS_FILE.exists():
         try:
             live_status = json.loads(STATUS_FILE.read_text(encoding="utf-8"))
-        except Exception:
-            pass
+        except (json.JSONDecodeError, OSError) as e:
+            logger.debug("读取 agent_status.json 失败: %s", e)
 
     for agent_dir in sorted(AGENTS_DIR.iterdir()):
         if not agent_dir.is_dir():
@@ -89,8 +92,8 @@ def _load_agent_configs() -> list:
                 "current_action": current_action,
                 "phases": phases,
             })
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("解析 Agent 配置 %s 失败: %s", agent_dir.name, e)
     return agents
 
 

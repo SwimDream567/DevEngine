@@ -1,10 +1,10 @@
 @echo off
-title DevEngine V8
+title DevEngine V9
 
 cd /d "%~dp0"
 
 echo ============================================
-echo   DevEngine V8
+echo   DevEngine V9
 echo   Frontend: http://localhost:5173
 echo   Backend:  http://localhost:8000
 echo   Press Ctrl+C to stop

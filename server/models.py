@@ -27,6 +27,7 @@ class TaskResponse(BaseModel):
     completed_at: Optional[str] = None
     elapsed_seconds: Optional[float] = None
     error: Optional[str] = None
+    result_summary: Optional[dict] = None
 
 
 class CostSummaryResponse(BaseModel):
@@ -37,3 +38,4 @@ class CostSummaryResponse(BaseModel):
     total_calls: int = 0
     by_model: dict = {}
     task_count: int = 0
+    updated_at: Optional[str] = None
